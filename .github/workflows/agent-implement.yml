@@ -6,7 +6,9 @@
 # Déclencheurs :
 #   - label `agent:ready` posé sur une issue
 #   - lancement manuel avec un numéro d'issue
-#   - toutes les 3 h : prend le plus ancien ticket `agent:ready` en attente
+#   - deux fois par jour (filet de sécurité, 05:17 et 17:17 UTC) : prend le plus
+#     ancien ticket `agent:ready` en attente, et remet en `agent:blocked` un ticket
+#     resté `agent:working` sans run actif (voir scripts/agent/recover-stale.sh)
 #
 # Un seul ticket est traité à la fois (concurrence `agent-implement`).
 # L'agent ne merge jamais : la validation finale reste humaine.
@@ -21,7 +23,7 @@ on:
         description: 'Numéro de l’issue à implémenter (vide = prochain ticket agent:ready)'
         required: false
   schedule:
-    - cron: '17 */3 * * *'
+    - cron: '17 5,17 * * *'
 
 permissions:
   contents: read
@@ -31,10 +33,22 @@ jobs:
     if: github.event_name != 'issues' || github.event.label.name == 'agent:ready'
     runs-on: ubuntu-latest
     permissions:
-      issues: read
+      issues: write
+      actions: read
     outputs:
       issue: ${{ steps.pick.outputs.issue }}
     steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          sparse-checkout: scripts/agent
+
+      - name: Récupérer les tickets périmés (planifié uniquement)
+        if: github.event_name == 'schedule'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash scripts/agent/recover-stale.sh || echo "::warning::récupération des tickets périmés échouée"
+
       - id: pick
         env:
           GH_TOKEN: ${{ github.token }}
@@ -130,12 +144,14 @@ jobs:
           fi
 
       - name: Prendre le ticket
+        id: take
         if: steps.guard.outputs.skip == 'false'
         env:
           BRANCH: ${{ steps.prep.outputs.branch }}
         run: |
           set -euo pipefail
           gh issue edit "$ISSUE" --remove-label agent:ready --remove-label agent:blocked --add-label agent:working
+          echo "taken=true" >> "$GITHUB_OUTPUT"
           gh issue comment "$ISSUE" --body "<!-- agent-status -->
           🤖 Implémentation en cours sur \`$BRANCH\`. Suivi : $RUN_URL"
           if git ls-remote --exit-code --heads origin "$BRANCH" >/dev/null; then
@@ -340,6 +356,15 @@ jobs:
           gh issue edit "$ISSUE" --remove-label agent:working --add-label agent:blocked || true
           gh issue comment "$ISSUE" --body "<!-- agent-status -->
           ⚠️ L’agent a rencontré une erreur. Détails : $RUN_URL" || true
+
+      # Placée en fin de job : une annulation interrompt le run, les étapes déjà
+      # passées ne s'exécutent plus. Ne s'exécute que si le ticket a été pris.
+      - name: Signaler l’annulation
+        if: cancelled() && steps.take.outputs.taken == 'true'
+        run: |
+          gh issue edit "$ISSUE" --remove-label agent:working --add-label agent:blocked || true
+          gh issue comment "$ISSUE" --body "<!-- agent-status -->
+          🛑 Implémentation annulée. Ticket remis en \`agent:blocked\`. Repose \`agent:ready\` pour relancer. Détails : $RUN_URL" || true
 
       - name: Synchroniser le board
         if: always()
