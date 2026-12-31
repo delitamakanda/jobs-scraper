@@ -116,6 +116,7 @@ docker compose run --rm api python manage.py test
 docker compose run --rm api python manage.py makemigrations
 docker compose run --rm api python manage.py migrate
 docker compose run --rm api python manage.py createsuperuser
+docker compose run --rm api python manage.py seed_demo_data   # demo data (user "demo", add --password, --offers, --reset)
 docker compose run --rm web npm run build
 docker compose down -v    # stop and DELETE the database volume (reset)
 ```
