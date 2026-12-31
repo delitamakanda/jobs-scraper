@@ -45,10 +45,8 @@ class JobOfferViewSet(viewsets.ModelViewSet):
         })
     
     def perform_create(self, serializer):
-        Application.objects.create(
-            job_offer=serializer.instance
-        )
-        serializer.save(user=self.request.user)
+        job = serializer.save(user=self.request.user)
+        Application.objects.create(job_offer=job)
     
     @action(detail=False, methods=['post'], url_path='import-url')
     def import_url(self, request):
