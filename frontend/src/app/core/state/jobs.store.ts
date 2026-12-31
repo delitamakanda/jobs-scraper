@@ -1,6 +1,6 @@
 import { inject, Injectable, signal } from '@angular/core';
 import { JobsApi } from '../api/jobs.api';
-import { JobOffer } from '../../shared/models/job.model';
+import { JobOffer, JobsFilters, JobsPage } from '../../shared/models/job.model';
 import { Observable } from 'rxjs/internal/Observable';
 import { throwError } from 'rxjs/internal/observable/throwError';
 import { catchError } from 'rxjs/internal/operators/catchError';
@@ -22,11 +22,11 @@ export class JobsStore {
   readonly jobs = this._jobs.asReadonly();
   readonly selectedJob = this._selectedJob.asReadonly();
 
-  loadJobs(): Observable<{ results: JobOffer[]; has_next: boolean; has_previous: boolean }> {
+  loadJobs(filters: JobsFilters = {}): Observable<JobsPage> {
     this._loading.set(true);
     this._error.set(null);
-    return this.api.getJobs().pipe(
-      tap((response: { results: JobOffer[]; has_next: boolean; has_previous: boolean }) => {
+    return this.api.getJobs(filters).pipe(
+      tap((response: JobsPage) => {
         this._jobs.set(response.results);
         this._loading.set(false);
       }),
@@ -34,7 +34,7 @@ export class JobsStore {
         this._error.set('Failed to load jobs');
         this._loading.set(false);
         return throwError(() => err);
-      })
+      }),
     );
   }
 
@@ -50,7 +50,7 @@ export class JobsStore {
         this._error.set('Failed to load job');
         this._loading.set(false);
         return throwError(() => err);
-      })
+      }),
     );
   }
 
@@ -68,7 +68,7 @@ export class JobsStore {
         this._error.set('Failed to create job');
         this._loading.set(false);
         return throwError(() => err);
-      })
+      }),
     );
   }
 
@@ -78,7 +78,7 @@ export class JobsStore {
     return this.api.deleteJob(id).pipe(
       tap(() => {
         const currentJobs = this._jobs();
-        this._jobs.set(currentJobs.filter(job => job.id !== id));
+        this._jobs.set(currentJobs.filter((job) => job.id !== id));
         if (this._selectedJob()?.id === id) {
           this._selectedJob.set(null);
         }
@@ -88,7 +88,7 @@ export class JobsStore {
         this._error.set('Failed to delete job');
         this._loading.set(false);
         return throwError(() => err);
-      })
+      }),
     );
   }
 
@@ -106,11 +106,11 @@ export class JobsStore {
         this._error.set('Failed to import job');
         this._loading.set(false);
         return throwError(() => err);
-      })
+      }),
     );
   }
 
-  analyzeJob(id: number): Observable<{message: string; analysis: any; job: JobOffer}> {
+  analyzeJob(id: number): Observable<{ message: string; analysis: any; job: JobOffer }> {
     this._loading.set(true);
     this._error.set(null);
     return this.api.analyzeJob(id).pipe(
@@ -121,11 +121,11 @@ export class JobsStore {
         this._error.set('Failed to analyze job');
         this._loading.set(false);
         return throwError(() => err);
-      })
+      }),
     );
   }
 
-  matchJob(id: number): Observable<{message: string; matches: any;}> {
+  matchJob(id: number): Observable<{ message: string; matches: any }> {
     this._loading.set(true);
     this._error.set(null);
     return this.api.matchJob(id).pipe(
@@ -136,7 +136,7 @@ export class JobsStore {
         this._error.set('Failed to match job');
         this._loading.set(false);
         return throwError(() => err);
-      })
+      }),
     );
   }
 }
