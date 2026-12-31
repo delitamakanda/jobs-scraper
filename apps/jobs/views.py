@@ -1,9 +1,10 @@
+from django.db.models import OuterRef, Q, Subquery
 from rest_framework import viewsets, permissions, status
 from rest_framework.response import Response
 from rest_framework.decorators import action
-from apps.jobs.models import JobOffer
+from apps.jobs.models import JobMatch, JobOffer
 from apps.applications.models import Application
-from apps.jobs.serializers import JobOfferSerializer, ImportJobUrlSerializer
+from apps.jobs.serializers import JobOfferSerializer, ImportJobUrlSerializer, JobOfferFilterSerializer
 from apps.ai.serializers import GenerateCoverLetterSerializer, GenerateInterviewPrepSerializer
 from apps.jobs.services.job_importer import import_job_from_url
 from apps.ai.services.job_analyzer import analyze_job_offer
@@ -19,8 +20,23 @@ class JobOfferViewSet(viewsets.ModelViewSet):
         return JobOffer.objects.filter(user=self.request.user)
     
     def list(self, request, *args, **kwargs):
-        paginator = CountlessPaginator(self.get_queryset(), per_page=10)
-        queryset = paginator.get_page(request.query_params.get('page', 1))
+        filters = JobOfferFilterSerializer(data=request.query_params)
+        filters.is_valid(raise_exception=True)
+        params = filters.validated_data
+
+        jobs = self.get_queryset()
+        if params.get('q'):
+            jobs = jobs.filter(Q(title__icontains=params['q']) | Q(company__icontains=params['q']))
+        if params.get('status'):
+            jobs = jobs.filter(
+                id__in=Application.objects.filter(status=params['status']).values('job_offer_id')
+            )
+        if 'min_score' in params:
+            latest_score = JobMatch.objects.filter(job_offer=OuterRef('pk')).order_by('-created_at', '-id').values('score')[:1]
+            jobs = jobs.annotate(latest_score=Subquery(latest_score)).filter(latest_score__gte=params['min_score'])
+
+        paginator = CountlessPaginator(jobs, per_page=10)
+        queryset = paginator.get_page(params['page'])
         serializer = JobOfferSerializer(queryset, many=True)
         return Response({
             'has_next': queryset.has_next(),

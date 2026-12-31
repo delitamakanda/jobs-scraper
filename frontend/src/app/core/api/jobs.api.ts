@@ -1,6 +1,6 @@
 import { inject, Injectable } from '@angular/core';
 import { ApiService } from './api.service';
-import { JobOffer } from '../../shared/models/job.model';
+import { JobOffer, JobsFilters, JobsPage } from '../../shared/models/job.model';
 import { map, Observable } from 'rxjs';
 
 @Injectable({
@@ -9,13 +9,19 @@ import { map, Observable } from 'rxjs';
 export class JobsApi {
   private readonly api = inject(ApiService);
 
-  getJobs(): Observable<{ results: JobOffer[]; has_next: boolean; has_previous: boolean }> {
-    return this.api.get('jobs/').pipe(
+  getJobs(filters: JobsFilters = {}): Observable<JobsPage> {
+    const params: Record<string, string | number> = {};
+    for (const [key, value] of Object.entries(filters)) {
+      if (value !== undefined && value !== null && value !== '') {
+        params[key] = value;
+      }
+    }
+    return this.api.get('jobs/', params).pipe(
       map((response: any) => ({
         results: response.results as JobOffer[],
         has_next: response.has_next,
-        has_previous: response.has_previous
-      }))
+        has_previous: response.has_previous,
+      })),
     );
   }
 
@@ -35,19 +41,21 @@ export class JobsApi {
     return this.api.post('jobs/import-url/', { url });
   }
 
-  analyzeJob(id: number): Observable<{message: string; analysis: any; job: JobOffer}> {
+  analyzeJob(id: number): Observable<{ message: string; analysis: any; job: JobOffer }> {
     return this.api.post(`jobs/${id}/analyze/`, {});
   }
 
-  matchJob(id: number): Observable<{message: string; matches: any;}> {
+  matchJob(id: number): Observable<{ message: string; matches: any }> {
     return this.api.post(`jobs/${id}/match/`, {});
   }
 
-  generateCoverletter(id: number): Observable<{ message: string; data: { content: string };}> {
+  generateCoverletter(id: number): Observable<{ message: string; data: { content: string } }> {
     return this.api.post(`jobs/${id}/generate-cover-letter/`, {});
   }
 
-  generateInterviewPreparation(id: number): Observable<{ message: string; data: { content: string };}> {
+  generateInterviewPreparation(
+    id: number,
+  ): Observable<{ message: string; data: { content: string } }> {
     return this.api.post(`jobs/${id}/generate-interview-prep/`, {});
   }
 }

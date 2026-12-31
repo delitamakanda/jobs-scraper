@@ -7,12 +7,14 @@ class CountlessPage(collections.abc.Sequence):
     """
 
     def __init__(self, object_list, per_page, page_size=None):
-        self.object_list = list(object_list)
+        items = list(object_list)
         self.per_page = per_page
         self.page_size = page_size
-        self._has_next = len(self.object_list) > page_size
+        self._has_next = len(items) > page_size
         self._has_previous = per_page > 1
-        self.object_count = self.object_list[:page_size]
+        # Drop the over-fetched row used only to detect a next page.
+        self.object_list = items[:page_size]
+        self.object_count = self.object_list
 
     def __len__(self):
         return len(self.object_list)

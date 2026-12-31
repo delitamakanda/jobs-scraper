@@ -13,38 +13,135 @@
     </a>
   </div>
 
-  <ul class="grid gap-4" aria-label="Liste des offres">
-    @for (job of (jobs$ | async)?.results; track job.id) {
-      <li class="rounded-2xl bg-white p-5 shadow-sm transition hover:shadow-md">
-        <a [routerLink]="['/jobs', job.id]" class="block rounded-xl">
-          <div class="flex items-start justify-between">
-            <div>
-              <h2 class="text-lg font-semibold">{{ job.title }}</h2>
-              <p class="text-sm text-zinc-600">
-                {{ job.company || 'Non précisé' }} · {{ job.location || 'Lieu non précisé' }} ·
-                {{ job.created_at | date: 'shortDate' }}
-              </p>
-            </div>
+  <form
+    role="search"
+    aria-label="Filtrer les offres"
+    class="flex flex-col gap-4 rounded-2xl bg-white p-4 shadow-sm sm:flex-row sm:items-end"
+    (submit)="$event.preventDefault()"
+  >
+    <div class="flex flex-1 flex-col gap-1">
+      <label for="jobs-q" class="text-sm font-medium">Recherche</label>
+      <input
+        id="jobs-q"
+        type="search"
+        [formControl]="qControl"
+        maxlength="100"
+        placeholder="Titre ou entreprise"
+        class="min-h-11 rounded-xl border border-zinc-300 px-3"
+      />
+    </div>
 
-            <span class="rounded-full bg-zinc-100 px-3 py-1 text-xs">
-              {{ job.seniority || 'Non analysé' }}
-            </span>
+    <div class="flex flex-col gap-1">
+      <label for="jobs-status" class="text-sm font-medium">Statut</label>
+      <select
+        id="jobs-status"
+        [formControl]="statusControl"
+        class="min-h-11 rounded-xl border border-zinc-300 px-3"
+      >
+        <option value="">Tous</option>
+        @for (s of statuses; track s.value) {
+          <option [value]="s.value">{{ s.label }}</option>
+        }
+      </select>
+    </div>
+
+    <div class="flex flex-col gap-1">
+      <label for="jobs-score" class="text-sm font-medium">Score de matching</label>
+      <select
+        id="jobs-score"
+        [formControl]="scoreControl"
+        class="min-h-11 rounded-xl border border-zinc-300 px-3"
+      >
+        <option value="">Tous</option>
+        @for (t of thresholds; track t) {
+          <option [value]="t">≥ {{ t }}</option>
+        }
+      </select>
+    </div>
+
+    <button
+      type="button"
+      (click)="resetFilters()"
+      class="min-h-11 rounded-xl border border-zinc-300 px-4 text-sm font-medium"
+    >
+      Réinitialiser
+    </button>
+  </form>
+
+  <div aria-live="polite">
+    @if (page(); as p) {
+      <p class="sr-only">{{ p.results.length }} offre(s) affichée(s)</p>
+      @if (p.results.length === 0) {
+        @if (hasActiveFilters()) {
+          <div class="rounded-2xl bg-white p-8 text-center shadow-sm">
+            <p class="text-zinc-700">Aucune offre ne correspond à ces filtres</p>
+            <button
+              type="button"
+              (click)="resetFilters()"
+              class="mt-4 min-h-11 rounded-xl bg-zinc-950 px-4 text-sm font-medium text-white"
+            >
+              Réinitialiser les filtres
+            </button>
           </div>
+        } @else {
+          <p class="text-zinc-600">Aucune offre pour le moment.</p>
+        }
+      }
+      <ul class="grid gap-4" aria-label="Liste des offres">
+        @for (job of p.results; track job.id) {
+          <li class="rounded-2xl bg-white p-5 shadow-sm transition hover:shadow-md">
+            <a [routerLink]="['/jobs', job.id]" class="block rounded-xl">
+              <div class="flex items-start justify-between">
+                <div>
+                  <h2 class="text-lg font-semibold">{{ job.title }}</h2>
+                  <p class="text-sm text-zinc-600">
+                    {{ job.company || 'Non précisé' }} · {{ job.location || 'Lieu non précisé' }} ·
+                    {{ job.created_at | date: 'shortDate' }}
+                  </p>
+                </div>
 
-          <p class="mt-4 line-clamp-2 text-sm text-zinc-600">
-            {{ job.ai_summary || job.raw_description }}
-          </p>
-        </a>
+                <span class="rounded-full bg-zinc-100 px-3 py-1 text-xs">
+                  {{ job.seniority || 'Non analysé' }}
+                </span>
+              </div>
 
-        <button
-          type="button"
-          (click)="deleteJob(job.id)"
-          [attr.aria-label]="'Supprimer l\'offre ' + job.title"
-          class="mt-3 min-h-6 text-sm text-red-700 hover:underline cursor-pointer"
-        >
-          Supprimer
-        </button>
-      </li>
+              <p class="mt-4 line-clamp-2 text-sm text-zinc-600">
+                {{ job.ai_summary || job.raw_description }}
+              </p>
+            </a>
+
+            <button
+              type="button"
+              (click)="deleteJob(job.id)"
+              [attr.aria-label]="'Supprimer l\'offre ' + job.title"
+              class="mt-3 min-h-6 text-sm text-red-700 hover:underline cursor-pointer"
+            >
+              Supprimer
+            </button>
+          </li>
+        }
+      </ul>
+
+      @if (p.has_previous || p.has_next) {
+        <nav class="mt-4 flex justify-between" aria-label="Pagination">
+          <button
+            type="button"
+            [disabled]="!p.has_previous"
+            (click)="goToPage(-1)"
+            class="min-h-11 rounded-xl border border-zinc-300 px-4 text-sm disabled:opacity-40"
+          >
+            Précédent
+          </button>
+          <button
+            type="button"
+            [disabled]="!p.has_next"
+            (click)="goToPage(1)"
+            class="min-h-11 rounded-xl border border-zinc-300 px-4 text-sm disabled:opacity-40"
+          >
+            Suivant
+          </button>
+        </nav>
+      }
     }
-  </ul>
+  </div>
 </section>
